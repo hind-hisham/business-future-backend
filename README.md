@@ -41,6 +41,3 @@ src/
 - **حقل جديد في جدول**: عدّل الكيان في `src/entities` ثم الـ DTO والخدمة.
 - **Endpoint جديد**: أضف دالة في الـ controller مع `@Roles(...)` (أو `@Public()`) و`@ApiOperation` ليظهر في Swagger.
 - **وحدة جديدة**: مجلد جديد (module/controller/service) ثم أضفه إلى `app.module.ts`.
-
-## ملاحظة
-هذا الكود كُتب دون إمكانية تشغيله (بيئة بدون إنترنت)، لذا شغّل `npm run build` أولًا وأبلغني بأي خطأ ليُصلح فورًا.

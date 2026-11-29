@@ -1,0 +1,17 @@
+# قاعدة MySQL للتطوير المحلي: docker compose up -d
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: business-future-mysql
+    restart: unless-stopped
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: business_future
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+
+volumes:
+  mysql_data:

@@ -4,8 +4,8 @@
 # عدّل المتغيرين التاليين إن اختلف مسار مشروعك أو إصدار Node.
 set -e
 
-APP_DIR="$HOME/repo/business-future-backend"
-NODE_ENV_ACTIVATE="$HOME/nodevenv/repo/business-future-backend/20/bin/activate"
+APP_DIR="/home/nafir/repo/business-future-backend"
+NODE_ENV_ACTIVATE="/home/nafir/nodevenv/repo/business-future-backend/20/bin/activate"
 BRANCH="main"
 
 # تفعيل بيئة Node التي أنشأها cPanel (Node.js App)

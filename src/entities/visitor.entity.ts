@@ -50,6 +50,14 @@ export class Visitor {
   @Column({ default: false })
   surveyConsent: boolean;
 
+  /** رابط LinkedIn (اختياري، مطلوب إن أراد الظهور في قائمة التشبيك) */
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  linkedinUrl: string | null;
+
+  /** هل يريد الظهور في قائمة التشبيك؟ */
+  @Column({ default: false })
+  networkingOptIn: boolean;
+
   @Column({ type: 'varchar', length: 20, default: 'registered' })
   status: UserStatus;
 

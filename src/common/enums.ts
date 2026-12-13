@@ -46,3 +46,6 @@ export type StaffRole = (typeof STAFF_ROLES)[number];
 /** دور المستخدم في الـ JWT: موظف أو زائر */
 /** visitor = زائر (يحجز العيادات)، exhibitor = مشارك بوث (يتابع بوثه فقط) */
 export type AuthRole = StaffRole | 'visitor' | 'exhibitor';
+
+/** رابط LinkedIn لحساب شخصي أو صفحة شركة */
+export const LINKEDIN_URL_RE = /^https:\/\/([a-z]{2,3}\.)?linkedin\.com\/(in|company)\/[A-Za-z0-9\-_%.]+\/?(\?.*)?$/i;

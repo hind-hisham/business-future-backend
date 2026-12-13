@@ -1,10 +1,11 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
+import { AttendanceService } from '../attendance/attendance.service';
 import { AuthUser } from '../auth/auth.types';
 import { ACTIVE_APPOINTMENT_STATUSES } from '../common/enums';
 import { RULES } from '../common/event-rules';
-import { nextSlotTime } from '../common/slots';
+import { nextSlotTime, slotsConflict } from '../common/slots';
 import { WaitingView } from '../common/views';
 import { Appointment, Clinic, Slot, WaitingEntry } from '../entities';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -26,6 +27,7 @@ export class WaitingService {
     @InjectRepository(Appointment) private readonly appointments: Repository<Appointment>,
     @InjectRepository(Clinic) private readonly clinics: Repository<Clinic>,
     private readonly notifications: NotificationsService,
+    private readonly attendance: AttendanceService,
   ) {}
 
   // ---------- للزائر ----------
@@ -83,6 +85,14 @@ export class WaitingService {
     return views;
   }
 
+  /** المستشار يرى منتظري عياداته فقط، وبقية الموظفين يرون الكل */
+  async allViewsFor(user: AuthUser): Promise<WaitingView[]> {
+    const all = await this.allViews();
+    if (user.role !== 'consultant') return all;
+    const mine = new Set((await this.clinics.find({ where: { consultantId: user.consultantId ?? '__none__' } })).map((c) => c.id));
+    return all.filter((w) => mine.has(w.clinicId));
+  }
+
   async viewsFor(userId: string): Promise<WaitingView[]> {
     return (await this.allViews()).filter((v) => v.userId === userId);
   }
@@ -99,7 +109,7 @@ export class WaitingService {
 
       const entries = this.sortEntries(await em.find(WaitingEntry, { where: { clinicId }, relations: { user: true } }));
       for (const entry of entries) {
-        if (!(await this.isEligible(em, entry.userId, clinicId))) continue;
+        if (!(await this.isEligible(em, entry.userId, clinicId, slot.startTime))) continue; // يتخطى من لديه حجز متعارض في نفس الوقت
         await em.save(em.create(Appointment, { userId: entry.userId, clinicId, slotId, question: entry.question, status: 'booked' }));
         await em.delete(WaitingEntry, { id: entry.id });
         return { visitor: entry.user, time: slot.startTime };
@@ -122,15 +132,18 @@ export class WaitingService {
       // قفل العيادة حتى لا تُضاف حالتان لنفس الموعد الأخير
       await em.findOne(Clinic, { where: { id: clinicId }, lock: { mode: 'pessimistic_write' } });
 
+      const present = await this.attendance.presentVisitorIds(); // من جدول الحضور
+      const times = (await em.find(Slot, { where: { clinicId } })).map((s) => s.startTime).sort();
+      const last = times.length ? times[times.length - 1] : RULES.firstSlot;
+      const newTime = nextSlotTime(last);
+
       const entries = this.sortEntries(await em.find(WaitingEntry, { where: { clinicId }, relations: { user: true } }));
       for (const entry of entries) {
         if (onlyUserId && entry.userId !== onlyUserId) continue;
-        if (entry.user.status !== 'attended') continue; // لم يصل بعد
-        if (!(await this.isEligible(em, entry.userId, clinicId))) continue;
+        if (!present.has(entry.userId)) continue; // لم يُسجَّل حضوره في جدول الحضور
+        if (!(await this.isEligible(em, entry.userId, clinicId, newTime))) continue;
 
-        const times = (await em.find(Slot, { where: { clinicId } })).map((s) => s.startTime).sort();
-        const last = times.length ? times[times.length - 1] : RULES.firstSlot;
-        const slot = await em.save(em.create(Slot, { clinicId, startTime: nextSlotTime(last), status: 'open' }));
+        const slot = await em.save(em.create(Slot, { clinicId, startTime: newTime, status: 'open' }));
         await em.save(em.create(Appointment, { userId: entry.userId, clinicId, slotId: slot.id, question: entry.question, status: 'booked' }));
         await em.delete(WaitingEntry, { id: entry.id });
         return entry.user.name;
@@ -153,10 +166,11 @@ export class WaitingService {
     return open - taken <= 0;
   }
 
-  /** مؤهل للإضافة: لم يتجاوز الحد الأقصى ولا يملك حجزًا في نفس العيادة */
-  private async isEligible(em: DataSource['manager'], userId: string, clinicId: string): Promise<boolean> {
-    const active = await em.find(Appointment, { where: { userId, status: In(ACTIVE_APPOINTMENT_STATUSES) } });
-    return active.length < RULES.maxClinicsPerVisitor && !active.some((a) => a.clinicId === clinicId);
+  /** مؤهل للإضافة: لم يتجاوز الحد الأقصى، ولا يملك حجزًا في نفس العيادة، ولا يتعارض موعده مع حجز آخر */
+  private async isEligible(em: DataSource['manager'], userId: string, clinicId: string, time?: string): Promise<boolean> {
+    const active = await em.find(Appointment, { where: { userId, status: In(ACTIVE_APPOINTMENT_STATUSES) }, relations: { slot: true } });
+    if (active.length >= RULES.maxClinicsPerVisitor || active.some((a) => a.clinicId === clinicId)) return false;
+    return !time || !active.some((a) => slotsConflict(a.slot.startTime, time));
   }
 
   /** المؤكِّدون أولًا ثم الأقدم */

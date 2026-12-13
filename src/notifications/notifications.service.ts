@@ -113,7 +113,7 @@ export class NotificationsService {
   /** عند تغيير حالة طلب بوث (طلب معلومات / قبول / رفض / تخصيص) */
   async sendBoothStatus(booth: BoothApplication) {
     if (!boothStatusNotifies(booth.status)) return;
-    const content = boothStatusContent(booth.founderName, booth.businessName, booth.status, booth.boothNumber);
+    const content = boothStatusContent(booth.founderName, booth.businessName, booth.status, booth.boothNumber, booth.adminNote);
     await Promise.all([
       this.dispatch('email', booth.email, 'booth_status', content),
       this.dispatch('whatsapp', booth.phone, 'booth_status', content),

@@ -1,4 +1,5 @@
-import { IsEmail, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { IsEmail, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { CLOUDINARY_URL_RE } from '../common/enums';
 import { RULES } from '../common/event-rules';
 
 export class CreateClinicDto {
@@ -67,6 +68,33 @@ export class CreateConsultantDto {
 
   @IsEmail()
   email: string;
+
+  /** صورة المستشار: رابط من POST /uploads/consultant-photo (Cloudinary) */
+  @IsOptional() @Matches(CLOUDINARY_URL_RE, { message: 'رابط الصورة غير صالح، ارفعها عبر خدمة رفع الصور' }) @MaxLength(500)
+  photoUrl?: string;
+}
+
+/** تعديل بيانات مستشار (كل الحقول اختيارية) */
+export class UpdateConsultantDto {
+  @IsOptional() @IsString() @MinLength(2) @MaxLength(120)
+  name?: string;
+
+  @IsOptional() @IsString() @MaxLength(120)
+  specialty?: string;
+
+  @IsOptional() @IsString()
+  bio?: string;
+
+  @IsOptional() @IsString() @MaxLength(30)
+  whatsapp?: string;
+
+  @IsOptional() @IsEmail()
+  email?: string;
+
+  /** رابط جديد للصورة، أو نص فارغ لحذفها */
+  @IsOptional() @MaxLength(500)
+  @Matches(/^(https:\/\/res\.cloudinary\.com\/.*)?$/, { message: 'رابط الصورة غير صالح، ارفعها عبر خدمة رفع الصور' })
+  photoUrl?: string;
 }
 
 export class JoinWaitingDto {

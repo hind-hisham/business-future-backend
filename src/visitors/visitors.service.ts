@@ -5,41 +5,19 @@ import { In, Repository } from 'typeorm';
 import { AppointmentsService } from '../appointments/appointments.service';
 import { AuthService } from '../auth/auth.service';
 import { ACTIVE_APPOINTMENT_STATUSES } from '../common/enums';
-import { AttendeeView, MyDataView, TicketView, UserView } from '../common/views';
+import { toTicketView, toUserView } from '../common/mappers';
+import { AttendeeView, MyDataView, NetworkMemberView, TicketView, UserView } from '../common/views';
+import { AttendanceService } from '../attendance/attendance.service';
 import { WaitingService } from '../clinics/waiting.service';
 import { TicketsService } from '../tickets/tickets.service';
 import { Appointment, BoothApplication, Ticket, Visitor } from '../entities';
 import { NotificationsService } from '../notifications/notifications.service';
 import { registrationContent } from '../notifications/templates';
 import { SettingsService } from '../settings/settings.service';
-import { RegisterVisitorDto } from './visitors.dto';
+import { RegisterVisitorDto, UpdateNetworkingDto } from './visitors.dto';
 
-export const toUserView = (v: Visitor): UserView => ({
-  id: v.id,
-  name: v.name,
-  phone: v.phone,
-  email: v.email,
-  city: v.city,
-  gender: v.gender,
-  category: v.category,
-  sector: v.sector ?? undefined,
-  projectStage: v.projectStage ?? undefined,
-  interests: v.interests,
-  source: v.source ?? undefined,
-  contactConsent: v.contactConsent,
-  photoConsent: v.photoConsent,
-  surveyConsent: v.surveyConsent,
-  status: v.status,
-});
-
-export const toTicketView = (t: Ticket): TicketView => ({
-  id: String(t.id),
-  userId: t.userId ?? t.boothId ?? '',
-  kind: t.boothId ? 'exhibitor' : 'visitor',
-  ticketNumber: t.ticketNumber,
-  qrValue: t.qrValue,
-  attendance: t.attendance,
-});
+// موجودة الآن في common/mappers.ts (أُعيد تصديرها حتى لا تنكسر الاستيرادات القديمة)
+export { toTicketView, toUserView };
 
 @Injectable()
 export class VisitorsService {
@@ -55,6 +33,7 @@ export class VisitorsService {
     private readonly waiting: WaitingService,
     private readonly settings: SettingsService,
     private readonly ticketsService: TicketsService,
+    private readonly attendance: AttendanceService,
   ) {}
 
   /** تسجيل زائر + إنشاء تذكرته + إرسال رسالة التأكيد (إيميل وواتساب) دون انتظار نتيجتها */
@@ -65,16 +44,17 @@ export class VisitorsService {
     // البريد الواحد لنوع تسجيل واحد: زائر أو مشارك بوث
     if (await this.booths.findOne({ where: { email } })) throw new ConflictException('هذا البريد مسجّل كمشارك بوث، استخدم بريدًا آخر للتسجيل كزائر');
 
-    const { confirmAttendance, ...data } = dto;
     const visitor = await this.visitors.save(
       this.visitors.create({
-        ...data,
+        ...dto,
         email,
         name: dto.name.trim(),
         sector: dto.sector ?? null,
         projectStage: dto.projectStage ?? null,
         source: dto.source ?? null,
-        status: confirmAttendance ? 'confirmed' : 'registered',
+        networkingOptIn: dto.networkingOptIn === true,
+        linkedinUrl: dto.linkedinUrl?.trim() || null,
+        status: 'registered', // التأكيد يتم لاحقًا من رسالة تأكيد الحضور أو من الملف الشخصي
       }),
     );
 
@@ -156,12 +136,10 @@ export class VisitorsService {
   }
 
   /** مسح التذكرة عند الدخول: يسجّل الحضور */
-  async checkIn(userId: string): Promise<UserView> {
-    const visitor = await this.requireVisitor(userId);
-    visitor.status = 'attended';
-    await this.visitors.save(visitor);
-    await this.tickets.update({ userId }, { attendance: 'attended' });
-    return toUserView(visitor);
+  async checkIn(userId: string, by?: string): Promise<UserView> {
+    await this.requireVisitor(userId);
+    await this.attendance.record('visitor', userId, 'manual', by); // يضيفه لجدول الحضور ويحدّث حالته وتذكرته
+    return toUserView(await this.requireVisitor(userId));
   }
 
   /** البحث برقم التذكرة (محتوى الـ QR) */
@@ -169,6 +147,32 @@ export class VisitorsService {
     const ticket = await this.tickets.findOne({ where: { ticketNumber: ticketNumber.trim().toUpperCase() }, relations: { user: true } });
     if (!ticket?.user) throw new NotFoundException('التذكرة غير موجودة');
     return { user: toUserView(ticket.user), ticket: toTicketView(ticket) };
+  }
+
+  // ---------- التشبيك (Networking) ----------
+
+  /** من وافقوا على الظهور في قائمة التشبيك ولديهم رابط LinkedIn */
+  async network(): Promise<NetworkMemberView[]> {
+    const rows = await this.visitors.find({ where: { networkingOptIn: true }, order: { name: 'ASC' } });
+    return rows
+      .filter((v) => v.linkedinUrl)
+      .map((v) => ({
+        id: v.id,
+        name: v.name,
+        category: v.category,
+        sector: v.sector ?? undefined,
+        city: v.city,
+        linkedinUrl: v.linkedinUrl as string,
+      }));
+  }
+
+  /** الزائر يغيّر رغبته في الظهور ورابطه */
+  async updateNetworking(userId: string, dto: UpdateNetworkingDto): Promise<UserView> {
+    const visitor = await this.requireVisitor(userId);
+    visitor.networkingOptIn = dto.networkingOptIn;
+    if (dto.linkedinUrl !== undefined) visitor.linkedinUrl = dto.linkedinUrl.trim() || null;
+    await this.visitors.save(visitor);
+    return toUserView(visitor);
   }
 
   // ---------- داخلي ----------

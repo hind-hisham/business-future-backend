@@ -13,9 +13,9 @@ export class WaitingController {
 
   @Roles(...ALL_STAFF)
   @Get()
-  @ApiOperation({ summary: 'كل قوائم الانتظار مع الترتيب والسؤال (الموظفون)' })
-  list() {
-    return this.waiting.allViews();
+  @ApiOperation({ summary: 'قوائم الانتظار مع الترتيب والسؤال (المستشار لعياداته فقط)' })
+  list(@CurrentUser() user: AuthUser) {
+    return this.waiting.allViewsFor(user);
   }
 
   @Roles('visitor')
@@ -36,11 +36,11 @@ export class WaitingController {
   @Post('add-to-queue')
   @ApiOperation({
     summary: 'يوم الفعالية: إضافة منتظر حضر فعلًا في آخر صف العيادة',
-    description: 'يُرفض إن لم يكن قد سُجّل حضوره (مسح التذكرة)، أو تجاوز عيادتين، أو لديه حجز في نفس العيادة.',
+    description: 'يُرفض إن لم يكن حضوره مسجّلًا في جدول الحضور، أو تجاوز عيادتين، أو لديه حجز في نفس العيادة أو متعارض في الوقت.',
   })
   async addToQueue(@Body() dto: AddToQueueDto) {
     const name = await this.waiting.addToEndOfQueue(dto.clinicId, dto.userId);
-    if (!name) throw new BadRequestException('لا يمكن إضافته: يجب أن يكون قد حضر وسُجّل حضوره، وألا يتجاوز عيادتين');
+    if (!name) throw new BadRequestException('لا يمكن إضافته: يجب أن يكون حضوره مسجّلًا في جدول الحضور، وألا يتجاوز عيادتين أو يتعارض مع موعد آخر');
     return { name };
   }
 }

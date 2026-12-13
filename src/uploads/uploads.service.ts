@@ -10,7 +10,7 @@ export interface UploadedImage {
   originalname: string;
 }
 
-export type UploadFolder = 'booths' | 'sponsors';
+export type UploadFolder = 'booths' | 'sponsors' | 'consultants';
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/webp'];

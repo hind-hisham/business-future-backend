@@ -13,6 +13,8 @@ export interface UserView {
   projectStage?: ProjectStage;
   interests: Interest[];
   source?: string;
+  linkedinUrl?: string;
+  networkingOptIn: boolean;
   contactConsent: boolean;
   photoConsent: boolean;
   surveyConsent: boolean;
@@ -36,6 +38,7 @@ export interface ConsultantView {
   bio: string;
   whatsapp: string;
   email: string;
+  photoUrl?: string | null;
 }
 
 /** بيانات المستشار العامة (بدون بريده ورقمه) كما تظهر للزوار داخل العيادة */
@@ -82,6 +85,12 @@ export interface AppointmentView {
   time: string;
 }
 
+/** حجز في طابور العيادة مع حالة الحضور من جدول الحضور */
+export interface QueueEntryView extends AppointmentView {
+  /** true = سُجّل حضوره في جدول الحضور */
+  arrived: boolean;
+}
+
 export interface WaitingView {
   id: string;
   userId: string;
@@ -112,8 +121,13 @@ export interface ClinicQueueView {
   clinicName: string;
   icon: string;
   consultantName: string;
-  current?: AppointmentView;
-  next?: AppointmentView;
+  /** الآن/التالي من الحاضرين فقط (حسب جدول الحضور) */
+  current?: QueueEntryView;
+  next?: QueueEntryView;
+  /** كل الحجوزات المتبقية (لم تُسجَّل حالتها) مع علامة الحضور */
+  queue: QueueEntryView[];
+  present: number;
+  absent: number;
   remaining: number;
   waitingCount: number;
   waiting: { id: string; userId: string; name: string; question: string; arrived: boolean }[];
@@ -134,4 +148,22 @@ export interface StatsView {
   noShows: number;
   byClinic: { id: string; name: string; icon: string; total: number; booked: number; waiting: number }[];
   byCategory: { category: Category; count: number }[];
+}
+
+export interface NetworkMemberView {
+  id: string;
+  name: string;
+  category: Category;
+  sector?: string;
+  city: string;
+  linkedinUrl: string;
+}
+
+export interface BookingDetailsView {
+  appointment: AppointmentView;
+  visitor: UserView;
+  ticket: TicketView | null;
+  attendance: { present: boolean; checkedInAt?: string; method?: string };
+  otherBookings: AppointmentView[];
+  waiting: WaitingView[];
 }

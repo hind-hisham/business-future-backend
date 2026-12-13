@@ -2,7 +2,7 @@ import { Controller, Post, UploadedFile, UseInterceptors } from '@nestjs/common'
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import { ADMINS } from '../auth/auth.types';
+import { ADMINS, CLINIC_MANAGERS } from '../auth/auth.types';
 import { Public, Roles } from '../auth/decorators';
 import { MAX_IMAGE_BYTES, UploadedImage, UploadsService } from './uploads.service';
 
@@ -35,5 +35,16 @@ export class UploadsController {
   @ApiOperation({ summary: 'رفع شعار راعٍ (الإدارة فقط)' })
   sponsorLogo(@UploadedFile() file?: UploadedImage) {
     return this.uploads.uploadImage(file, 'sponsors');
+  }
+
+  @ApiBearerAuth()
+  @Roles(...CLINIC_MANAGERS)
+  @Post('consultant-photo')
+  @UseInterceptors(interceptor())
+  @ApiConsumes('multipart/form-data')
+  @ApiBody(fileBody)
+  @ApiOperation({ summary: 'رفع صورة مستشار (الإدارة ومسؤول العيادات)' })
+  consultantPhoto(@UploadedFile() file?: UploadedImage) {
+    return this.uploads.uploadImage(file, 'consultants');
   }
 }

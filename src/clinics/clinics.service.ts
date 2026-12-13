@@ -58,7 +58,7 @@ export class ClinicsService {
         consultantId: c.consultantId,
         bookingOpen: c.bookingOpen,
         // بدون بريد المستشار ورقمه: هذه الاستجابة عامة
-        consultant: { id: c.consultant.id, name: c.consultant.name, specialty: c.consultant.specialty, bio: c.consultant.bio },
+        consultant: { id: c.consultant.id, name: c.consultant.name, specialty: c.consultant.specialty, bio: c.consultant.bio, photoUrl: c.consultant.photoUrl },
         slots: clinicSlots,
         totalSeats: clinicSlots.filter((s) => s.status === 'open').length,
         seatsLeft,

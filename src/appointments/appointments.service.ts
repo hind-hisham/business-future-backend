@@ -4,9 +4,12 @@ import { DataSource, In, Repository } from 'typeorm';
 import { AuthUser } from '../auth/auth.types';
 import { ACTIVE_APPOINTMENT_STATUSES } from '../common/enums';
 import { RULES } from '../common/event-rules';
-import { AppointmentView } from '../common/views';
+import { toTicketView, toUserView } from '../common/mappers';
+import { slotsConflict } from '../common/slots';
+import { AppointmentView, BookingDetailsView } from '../common/views';
+import { AttendanceService } from '../attendance/attendance.service';
 import { WaitingService } from '../clinics/waiting.service';
-import { Appointment, Clinic, Slot, Visitor, WaitingEntry } from '../entities';
+import { Appointment, Clinic, Slot, Ticket, Visitor, WaitingEntry } from '../entities';
 import { SettingsService } from '../settings/settings.service';
 import { BookSlotDto } from './appointments.dto';
 
@@ -15,8 +18,11 @@ export class AppointmentsService {
   constructor(
     @InjectDataSource() private readonly ds: DataSource,
     @InjectRepository(Appointment) private readonly appointments: Repository<Appointment>,
+    @InjectRepository(Visitor) private readonly visitors: Repository<Visitor>,
+    @InjectRepository(Ticket) private readonly tickets: Repository<Ticket>,
     private readonly waiting: WaitingService,
     private readonly settings: SettingsService,
+    private readonly attendance: AttendanceService,
   ) {}
 
   // ---------- العرض ----------
@@ -31,6 +37,25 @@ export class AppointmentsService {
   async viewsForVisitor(userId: string): Promise<AppointmentView[]> {
     const rows = await this.appointments.find({ where: { userId }, relations: this.relations });
     return rows.map((a) => this.toView(a)).sort(byTime);
+  }
+
+  /** تفاصيل حجز كاملة: الحجز + بيانات الزائر + تذكرته وحضوره + بقية حجوزاته وانتظاره. المستشار يرى حجوزات عياداته فقط */
+  async details(id: string, user: AuthUser): Promise<BookingDetailsView> {
+    const row = await this.appointments.findOne({ where: { id }, relations: this.relations });
+    if (!row) throw new NotFoundException('الحجز غير موجود');
+    if (user.role === 'consultant' && row.clinic.consultantId !== user.consultantId) throw new ForbiddenException('هذا الحجز ليس في إحدى عياداتك');
+
+    const visitor = await this.visitors.findOneOrFail({ where: { id: row.userId } });
+    const ticket = await this.tickets.findOne({ where: { userId: row.userId } });
+    const others = (await this.viewsForVisitor(row.userId)).filter((a) => a.id !== id);
+    return {
+      appointment: this.toView(row),
+      visitor: toUserView(visitor),
+      ticket: ticket ? toTicketView(ticket) : null,
+      attendance: await this.attendance.details(row.userId),
+      otherBookings: user.role === 'consultant' ? others.filter((a) => a.consultantId === user.consultantId) : others,
+      waiting: await this.waiting.viewsFor(row.userId),
+    };
   }
 
   // ---------- الحجز ----------
@@ -50,9 +75,12 @@ export class AppointmentsService {
       if ((await em.count(Appointment, { where: { slotId: slot.id, status: In(ACTIVE_APPOINTMENT_STATUSES) } })) > 0) {
         throw new BadRequestException('هذا الموعد محجوز');
       }
-      const mine = await em.find(Appointment, { where: { userId, status: In(ACTIVE_APPOINTMENT_STATUSES) } });
+      const mine = await em.find(Appointment, { where: { userId, status: In(ACTIVE_APPOINTMENT_STATUSES) }, relations: { slot: true, clinic: true } });
       if (mine.some((a) => a.clinicId === clinic.id)) throw new BadRequestException('لديك حجز في هذه العيادة بالفعل');
       if (mine.length >= RULES.maxClinicsPerVisitor) throw new BadRequestException('الحد الأقصى للحجز عيادتان فقط');
+      // لا يمكن حضور عيادتين في نفس الوقت
+      const clash = mine.find((a) => slotsConflict(a.slot.startTime, slot.startTime));
+      if (clash) throw new BadRequestException(`لديك حجز في «${clash.clinic.name}» الساعة ${clash.slot.startTime} يتعارض مع هذا الموعد، اختر وقتًا آخر`);
 
       // لو كان الزائر في قائمة انتظار هذه العيادة، يخرج منها
       await em.delete(WaitingEntry, { userId, clinicId: clinic.id });
@@ -73,24 +101,42 @@ export class AppointmentsService {
     return { promoted };
   }
 
-  /** نقل الحجز إلى موعد آخر في نفس العيادة */
+  /**
+   * نقل الحجز إلى موعد آخر.
+   * الزائر: داخل نفس العيادة فقط. الموظف (متطوع/مدير): يمكنه النقل إلى موعد في أي عيادة (تعيين حجز الزائر).
+   * يُرفض إن تعارض الموعد الجديد مع حجز آخر للزائر.
+   */
   async reschedule(id: string, newSlotId: string, user: AuthUser): Promise<{ ok: true }> {
     const appt = await this.requireOwned(id, user);
     if (appt.status !== 'booked') throw new BadRequestException('لا يمكن تعديل هذا الحجز');
+    const oldClinicId = appt.clinicId;
     const oldSlotId = appt.slotId;
 
     await this.ds.transaction(async (em) => {
       const slot = await em.findOne(Slot, { where: { id: newSlotId }, lock: { mode: 'pessimistic_write' } });
       if (!slot) throw new NotFoundException('الموعد غير موجود');
-      if (slot.clinicId !== appt.clinicId) throw new BadRequestException('يجب أن يكون الموعد الجديد في نفس العيادة');
+      const sameClinic = slot.clinicId === appt.clinicId;
+      if (!sameClinic && user.kind !== 'staff') throw new BadRequestException('يجب أن يكون الموعد الجديد في نفس العيادة');
       if (slot.status === 'closed') throw new BadRequestException('الموعد الجديد مغلق');
       if ((await em.count(Appointment, { where: { slotId: slot.id, status: In(ACTIVE_APPOINTMENT_STATUSES) } })) > 0) {
         throw new BadRequestException('الموعد الجديد محجوز');
       }
-      await em.update(Appointment, { id }, { slotId: slot.id });
+
+      // بقية حجوزات الزائر (بدون هذا الحجز): لا تكرار للعيادة ولا تعارض في الوقت
+      const others = await em.find(Appointment, {
+        where: { userId: appt.userId, status: In(ACTIVE_APPOINTMENT_STATUSES) },
+        relations: { slot: true, clinic: true },
+      });
+      const rest = others.filter((a) => a.id !== id);
+      if (!sameClinic && rest.some((a) => a.clinicId === slot.clinicId)) throw new BadRequestException('للزائر حجز في العيادة الجديدة بالفعل');
+      const clash = rest.find((a) => slotsConflict(a.slot.startTime, slot.startTime));
+      if (clash) throw new BadRequestException(`يتعارض مع حجز في «${clash.clinic.name}» الساعة ${clash.slot.startTime}`);
+
+      await em.update(Appointment, { id }, { slotId: slot.id, clinicId: slot.clinicId });
+      if (!sameClinic) await em.delete(WaitingEntry, { userId: appt.userId, clinicId: slot.clinicId });
     });
     // الموعد القديم أصبح شاغرًا فيستفيد منه أول منتظر
-    await this.waiting.promoteIntoSlot(appt.clinicId, oldSlotId);
+    await this.waiting.promoteIntoSlot(oldClinicId, oldSlotId);
     return { ok: true };
   }
 

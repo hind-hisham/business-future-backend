@@ -23,3 +23,6 @@ export const CONFIRMATION_DEFAULTS = {
   hoursBefore: 24, // تُرسل قبل الموعد المحدد بـ 24 ساعة
   windowHours: 12, // بعد إرسالها بهذه المدة يُلغى حجز من لم يؤكد
 };
+
+// يفتح نموذج التقييم (feedback) من بداية يوم الفعالية بتوقيت السعودية. يمكن تغييره من .env: FEEDBACK_OPENS_AT
+export const FEEDBACK_OPENS_AT = '2026-12-25T00:00:00+03:00';

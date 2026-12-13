@@ -1,8 +1,8 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CLINIC_MANAGERS } from '../auth/auth.types';
 import { Roles } from '../auth/decorators';
-import { CreateConsultantDto } from './clinics.dto';
+import { CreateConsultantDto, UpdateConsultantDto } from './clinics.dto';
 import { ConsultantsService } from './consultants.service';
 
 @ApiTags('consultants')
@@ -22,6 +22,12 @@ export class ConsultantsController {
   @ApiOperation({ summary: 'إضافة مستشار' })
   create(@Body() dto: CreateConsultantDto) {
     return this.consultants.create(dto);
+  }
+
+  @Patch(':id')
+  @ApiOperation({ summary: 'تعديل بيانات المستشار أو صورته (photoUrl من رفع الصور، ونص فارغ لحذفها)' })
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateConsultantDto) {
+    return this.consultants.update(id, dto);
   }
 
   @Delete(':id')

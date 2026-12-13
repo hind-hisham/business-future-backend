@@ -64,8 +64,8 @@ export class BoothsController {
   @Roles(...FIELD_STAFF)
   @Post(':id/check-in')
   @ApiOperation({ summary: 'تسجيل حضور العارض عند الدخول (مسح التذكرة)' })
-  checkIn(@Param('id', ParseUUIDPipe) id: string) {
-    return this.booths.checkIn(id);
+  checkIn(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.booths.checkIn(id, user.name);
   }
 
   @ApiBearerAuth()

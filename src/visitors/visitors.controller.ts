@@ -1,9 +1,9 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import { ALL_STAFF, AuthUser, FIELD_STAFF } from '../auth/auth.types';
+import { AuthUser, FIELD_STAFF } from '../auth/auth.types';
 import { CurrentUser, Public, Roles } from '../auth/decorators';
-import { ConfirmByTokenDto, RegisterVisitorDto } from './visitors.dto';
+import { ConfirmByTokenDto, RegisterVisitorDto, UpdateNetworkingDto } from './visitors.dto';
 import { VisitorsService } from './visitors.service';
 
 @ApiTags('visitors')
@@ -56,9 +56,27 @@ export class VisitorsController {
   }
 
   @ApiBearerAuth()
-  @Roles(...ALL_STAFF)
+  @Roles('visitor')
+  @Patch('me/networking')
+  @ApiOperation({ summary: 'تعديل الظهور في قائمة التشبيك ورابط LinkedIn' })
+  updateNetworking(@CurrentUser() user: AuthUser, @Body() dto: UpdateNetworkingDto) {
+    return this.visitors.updateNetworking(user.sub, dto);
+  }
+
+  @ApiBearerAuth()
+  @Get('network')
+  @ApiOperation({
+    summary: 'قائمة التشبيك: من وافقوا على الظهور مع روابط LinkedIn',
+    description: 'متاحة لأي مستخدم مسجّل دخوله (زائر أو عارض أو موظف). لا تظهر لغير المسجلين حمايةً للخصوصية.',
+  })
+  network() {
+    return this.visitors.network();
+  }
+
+  @ApiBearerAuth()
+  @Roles(...FIELD_STAFF)
   @Get()
-  @ApiOperation({ summary: 'كل الحاضرين المسجلين مع التذاكر والحجوزات' })
+  @ApiOperation({ summary: 'كل الحاضرين المسجلين مع التذاكر والحجوزات (فريق العمل الميداني والإدارة)' })
   list() {
     return this.visitors.attendees();
   }
@@ -75,7 +93,7 @@ export class VisitorsController {
   @Roles(...FIELD_STAFF)
   @Post(':id/check-in')
   @ApiOperation({ summary: 'تسجيل حضور الزائر عند الدخول (مسح التذكرة)' })
-  checkIn(@Param('id', ParseUUIDPipe) id: string) {
-    return this.visitors.checkIn(id);
+  checkIn(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.visitors.checkIn(id, user.name);
   }
 }

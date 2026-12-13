@@ -4,11 +4,13 @@ import { APP_GUARD } from '@nestjs/core';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppointmentsModule } from './appointments/appointments.module';
+import { AttendanceModule } from './attendance/attendance.module';
 import { AuthGuard } from './auth/auth.guard';
 import { AuthModule } from './auth/auth.module';
 import { BoothsModule } from './booths/booths.module';
 import { ClinicsModule } from './clinics/clinics.module';
 import { DatabaseModule } from './database/database.module';
+import { FeedbackModule } from './feedback/feedback.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { SchedulerModule } from './scheduler/scheduler.module';
 import { SettingsModule } from './settings/settings.module';
@@ -39,6 +41,8 @@ import { VisitorsModule } from './visitors/visitors.module';
     SchedulerModule,
     TicketsModule,
     UploadsModule,
+    AttendanceModule,
+    FeedbackModule,
   ],
   providers: [
     // الترتيب مهم: تحديد المعدل أولًا ثم المصادقة والأدوار

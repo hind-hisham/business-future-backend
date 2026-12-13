@@ -125,7 +125,7 @@ export function promotionContent(name: string, clinicName: string, time: string)
 }
 
 const BOOTH_STATUS_TEXT: Partial<Record<BoothStatus, string>> = {
-  needs_info: 'نحتاج منكم معلومات إضافية، وسيتواصل معكم فريقنا قريبًا',
+  needs_info: 'نحتاج منكم معلومات إضافية لاستكمال دراسة طلبكم',
   accepted: 'تم قبول طلبكم، وسنتواصل معكم لتحديد رقم البوث',
   rejected: 'نعتذر، لم نتمكن من قبول طلبكم هذه المرة',
   assigned: 'تم تخصيص البوث لكم',
@@ -135,8 +135,10 @@ const BOOTH_STATUS_TEXT: Partial<Record<BoothStatus, string>> = {
 export const boothStatusNotifies = (status: BoothStatus) => status in BOOTH_STATUS_TEXT;
 
 /** إشعار لصاحب طلب البوث عند تغيّر حالة طلبه */
-export function boothStatusContent(founder: string, businessName: string, status: BoothStatus, boothNumber?: string | null): MessageContent {
-  const statusText = `${BOOTH_STATUS_TEXT[status] ?? 'تم تحديث حالة طلبكم'}${boothNumber ? ` (رقم البوث: ${boothNumber})` : ''}`;
+export function boothStatusContent(founder: string, businessName: string, status: BoothStatus, boothNumber?: string | null, note?: string | null): MessageContent {
+  // عند طلب معلومات إضافية نُلحق نص الإدارة بما هو مطلوب بالتحديد
+  const noteText = status === 'needs_info' && note ? ` — المطلوب: ${note}` : '';
+  const statusText = `${BOOTH_STATUS_TEXT[status] ?? 'تم تحديث حالة طلبكم'}${boothNumber ? ` (رقم البوث: ${boothNumber})` : ''}${noteText}`;
   const text = [`مرحبًا ${founder}،`, `بخصوص طلب البوث لمشروع «${businessName}»:`, statusText].join('\n');
 
   const html = layout(

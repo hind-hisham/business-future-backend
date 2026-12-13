@@ -2,7 +2,7 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Clinic, Consultant } from '../entities';
-import { CreateConsultantDto } from './clinics.dto';
+import { CreateConsultantDto, UpdateConsultantDto } from './clinics.dto';
 
 @Injectable()
 export class ConsultantsService {
@@ -16,7 +16,16 @@ export class ConsultantsService {
   }
 
   create(dto: CreateConsultantDto) {
-    return this.consultants.save(this.consultants.create({ ...dto, name: dto.name.trim() }));
+    return this.consultants.save(this.consultants.create({ ...dto, name: dto.name.trim(), photoUrl: dto.photoUrl ?? null }));
+  }
+
+  async update(id: string, dto: UpdateConsultantDto) {
+    const consultant = await this.consultants.findOne({ where: { id } });
+    if (!consultant) throw new NotFoundException('المستشار غير موجود');
+    const { photoUrl, ...rest } = dto;
+    Object.assign(consultant, rest);
+    if (photoUrl !== undefined) consultant.photoUrl = photoUrl || null;
+    return this.consultants.save(consultant);
   }
 
   async remove(id: string) {

@@ -70,6 +70,10 @@ export class BoothApplication {
   @Column({ type: 'varchar', length: 20, nullable: true })
   boothNumber: string | null;
 
+  /** ملاحظة الإدارة: المعلومات الإضافية المطلوبة من المتقدم (عند حالة needs_info) */
+  @Column({ type: 'text', nullable: true })
+  adminNote: string | null;
+
   @CreateDateColumn()
   createdAt: Date;
 }

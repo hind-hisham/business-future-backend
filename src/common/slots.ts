@@ -19,3 +19,16 @@ export function nextSlotTime(last: string): string {
   const [h, m] = last.split(':').map(Number);
   return format(h * 60 + m + STEP_MIN);
 }
+
+const toMinutes = (t: string) => {
+  const [h, m] = t.split(':').map(Number);
+  return h * 60 + m;
+};
+
+/**
+ * هل يتعارض موعدان؟ الزائر لا يستطيع حضور عيادتين في نفس الوقت.
+ * المواعيد المتتالية (الفرق = مدة الجلسة + وقت الانتقال) مسموحة، وأي تداخل أقل من ذلك يُعدّ تعارضًا.
+ */
+export function slotsConflict(a: string, b: string): boolean {
+  return Math.abs(toMinutes(a) - toMinutes(b)) < STEP_MIN;
+}

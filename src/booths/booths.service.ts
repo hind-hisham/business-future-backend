@@ -1,9 +1,10 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AuthService } from '../auth/auth.service';
 import { samePhone } from '../common/phone';
-import { toTicketView } from '../visitors/visitors.service';
+import { AttendanceService } from '../attendance/attendance.service';
+import { toTicketView } from '../common/mappers';
 import { BoothApplication, Ticket, Visitor } from '../entities';
 import { NotificationsService } from '../notifications/notifications.service';
 import { registrationOpenText } from './booths.text';
@@ -13,6 +14,7 @@ import { SetBoothStatusDto, SubmitBoothDto } from './booths.dto';
 
 const toView = (b: BoothApplication) => ({
   ...b,
+  adminNote: b.adminNote ?? undefined,
   boothNumber: b.boothNumber ?? undefined,
   createdAt: b.createdAt.toISOString(),
 });
@@ -31,6 +33,7 @@ export class BoothsService {
     private readonly ticketsService: TicketsService,
     private readonly auth: AuthService,
     private readonly settings: SettingsService,
+    private readonly attendance: AttendanceService,
   ) {}
 
   // ---------- التسجيل (عام) ----------
@@ -83,7 +86,11 @@ export class BoothsService {
   /** تغيير حالة الطلب، ويُبلَّغ المتقدم (إيميل + واتساب) عند حالات: طلب معلومات / قبول / رفض / تخصيص */
   async setStatus(id: string, dto: SetBoothStatusDto) {
     const booth = await this.requireBooth(id);
+    const note = dto.note?.trim();
+    // طلب معلومات إضافية: يجب أن توضّح الإدارة المطلوب بالتحديد
+    if (dto.status === 'needs_info' && !note) throw new BadRequestException('اكتب المعلومات الإضافية المطلوبة من المتقدم');
     booth.status = dto.status;
+    if (note) booth.adminNote = note;
     if (dto.boothNumber !== undefined) booth.boothNumber = dto.boothNumber.trim() || null;
     await this.booths.save(booth);
     void this.notifications.sendBoothStatus(booth);
@@ -110,9 +117,9 @@ export class BoothsService {
   }
 
   /** تسجيل حضور العارض عند الدخول */
-  async checkIn(boothId: string) {
+  async checkIn(boothId: string, by?: string) {
     await this.requireBooth(boothId);
-    await this.tickets.update({ boothId }, { attendance: 'attended' });
+    await this.attendance.record('exhibitor', boothId, 'manual', by); // جدول الحضور + تذكرة العارض
     return { ok: true };
   }
 

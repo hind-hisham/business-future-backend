@@ -19,4 +19,8 @@ export class Consultant {
 
   @Column({ length: 190 })
   email: string;
+
+  /** صورة المستشار (رابط Cloudinary) */
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  photoUrl: string | null;
 }

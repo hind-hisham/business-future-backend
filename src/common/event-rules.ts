@@ -12,10 +12,10 @@ export const RULES = {
 // بيانات الفعالية المستخدمة في الرسائل (إيميل / واتساب)
 export const EVENT_INFO = {
   nameAr: 'منصة مستقبل الأعمال',
-  dateShort: 'الجمعة 25/12/2026',
-  city: 'جدة',
+  dateShort: 'الجمعة 8/1/2027',
+  city: 'الرياض',
   organizer: 'منظمة أثر نفير — مكتب الفعاليات وبناء العلاقات',
-  defaultVenue: 'سيُعلن المكان قريبًا', // يُستبدل بقيمة الإعدادات عند تحديد المكان (PATCH /settings/event)
+  defaultVenue: 'مدارس لندن', // يُستبدل بقيمة الإعدادات عند تحديد المكان (PATCH /settings/event)
 };
 
 // إعدادات رسالة "تأكيد الحضور" الافتراضية (يمكن تغييرها من لوحة الإدارة عبر /settings/event)
@@ -25,4 +25,4 @@ export const CONFIRMATION_DEFAULTS = {
 };
 
 // يفتح نموذج التقييم (feedback) من بداية يوم الفعالية بتوقيت السعودية. يمكن تغييره من .env: FEEDBACK_OPENS_AT
-export const FEEDBACK_OPENS_AT = '2026-12-25T00:00:00+03:00';
+export const FEEDBACK_OPENS_AT = '2027-01-08T00:00:00+03:00';
